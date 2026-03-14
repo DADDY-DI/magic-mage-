@@ -1,507 +1,609 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { ChevronLeft, Search, MapPin, Clock, Zap, Loader } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import {
+  ChevronLeft, Search, MapPin, Clock, Home,
+  UtensilsCrossed, ShoppingBag, Navigation,
+  Loader2, Zap, RotateCcw
+} from 'lucide-react'
 
+/* ─────────────────────────────────────────────── DATA ─── */
+const RESTAURANTS = [
+  { id: 1, emoji: '🍕', name: 'Pizza Planet',   cuisine: 'Italian',  rating: 4.8, time: '12–40 mins',              discount: '90% OFF',  discountReal: '9% OFF' },
+  { id: 2, emoji: '🍔', name: 'Burger Hub',     cuisine: 'American', rating: 2.1, time: '3 mins or maybe 45 mins', discount: '20% OFF',  discountReal: '0% OFF' },
+  { id: 3, emoji: '🍜', name: 'Noodle World',   cuisine: 'Asian',    rating: 4.5, time: '?? mins',                 discount: '50% OFF',  discountReal: '5% OFF' },
+  { id: 4, emoji: '🍱', name: 'Sushi Paradise', cuisine: 'Japanese', rating: 3.2, time: 'Unknown',                 discount: '15% OFF',  discountReal: '15% OFF' },
+  { id: 5, emoji: '🌮', name: 'Taco Chaos',     cuisine: 'Mexican',  rating: 1.9, time: 'Eventually',              discount: '100% OFF', discountReal: '0.1% OFF' },
+]
+
+const CATEGORIES = ['Drinks', 'Pizza', 'Desserts', 'Salads', 'Burgers']
+
+const BROKEN_SEARCH: Record<string, string[]> = {
+  pizza: ['Cold Coffee', 'Chocolate Cake', 'Veg Burger', 'Basmati Rice', 'Grocery Box'],
+  burger: ['Mango Lassi', 'Brownie Fudge', 'Mineral Water'],
+  sushi: ['Paneer Tikka', 'French Toast', 'Cornflakes'],
+}
+
+const MENU_TABS = ['Drinks', 'Pizza', 'Desserts', 'Extras']
+
+interface MenuItem {
+  id: number; emoji: string; name: string; price: number;
+  addLabel: string; category: string;
+}
+
+const MENU_ITEMS: MenuItem[] = [
+  { id:1, emoji:'🍕', name:'Pepperoni Pizza',     price:199, addLabel:'Add Maybe',    category:'Drinks' },
+  { id:2, emoji:'🧀', name:'Cheese Burst Pizza',  price:249, addLabel:'Possibly Add', category:'Drinks' },
+  { id:3, emoji:'🥤', name:'Coca Cola',           price:89,  addLabel:'Try Adding',   category:'Drinks' },
+  { id:4, emoji:'🍫', name:'Chocolate Milkshake', price:99,  addLabel:'Perhaps?',     category:'Drinks' },
+  { id:5, emoji:'🍞', name:'Garlic Bread',        price:129, addLabel:'Sure, Why Not',category:'Pizza'  },
+  { id:6, emoji:'🎂', name:'Chocolate Cake',      price:149, addLabel:'Add to Cart',  category:'Desserts' },
+  { id:7, emoji:'🥗', name:'Caesar Salad',        price:179, addLabel:'Maybe Order',  category:'Extras' },
+]
+
+const LOADING_MSGS = [
+  'Searching for the best restaurant for you…',
+  'Analyzing your cravings…',
+  'Consulting our pizza experts…',
+  'Actually we don\'t know.',
+  'Still looking…',
+]
+
+const TRACKING_TIMES = [3, 17, 6, 25, 12]
+
+/* ─────────────────────────────────────────────── COMPONENT ─── */
 export default function MenuMaze() {
-  const [screen, setScreen] = useState('home')
-  const [cartItems, setCartItems] = useState([])
+  /* ── State ── */
+  const [screen, setScreen] = useState<'home'|'restaurant'|'cart'|'loading'|'tracking'>('home')
+  const [cartItems, setCartItems] = useState<MenuItem[]>([])
   const [chaosMode, setChaosMode] = useState(false)
-  const [loadingMessage, setLoadingMessage] = useState(0)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [activeCategory, setActiveCategory] = useState('Drinks')
+  const [activeMenuTab, setActiveMenuTab] = useState('Drinks')
+  const [loadingMsg, setLoadingMsg] = useState(0)
   const [trackingTime, setTrackingTime] = useState(3)
+  const [chaosPrices, setChaosPrices] = useState<Record<number, number>>({})
+  const [chaosBtnPos, setChaosBtnPos] = useState({ x: 0, y: 0 })
+  const chaosRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const loadingMessages = [
-    'Searching for the best restaurant for you...',
-    'Analyzing food preferences...',
-    'Consulting our pizza experts...',
-    'Actually we don\'t know.',
-    'Still looking...',
-  ]
+  /* ── Derived ── */
+  const cartTotal = cartItems.reduce((s, i) => s + (chaosPrices[i.id] ?? i.price), 0)
+  const actualTotal = cartTotal + 155 // hidden fees
+  const searchResults = BROKEN_SEARCH[searchQuery.toLowerCase().trim()] ?? []
+  const displayedMenuItems = MENU_ITEMS.filter(i => i.category === activeMenuTab)
 
+  /* ── Effects ── */
   useEffect(() => {
-    if (screen === 'loading') {
-      const interval = setInterval(() => {
-        setLoadingMessage(prev => (prev + 1) % loadingMessages.length)
-      }, 2000)
-      return () => clearInterval(interval)
-    }
-  }, [screen, loadingMessages.length])
-
-  useEffect(() => {
-    if (screen === 'tracking') {
-      const interval = setInterval(() => {
-        setTrackingTime(prev => {
-          const options = [3, 17, 6, 25, 12]
-          return options[Math.floor(Math.random() * options.length)]
-        })
-      }, 3000)
-      return () => clearInterval(interval)
-    }
+    if (screen !== 'loading') return
+    const t = setInterval(() => setLoadingMsg(p => (p + 1) % LOADING_MSGS.length), 2200)
+    return () => clearInterval(t)
   }, [screen])
 
-  const restaurants = [
-    { id: 1, name: 'Pizza Planet', rating: 4.8, time: '12–40 mins', discount: '90% OFF', image: '🍕' },
-    { id: 2, name: 'Burger Hub', rating: 2.1, time: '3 mins or maybe 45 mins', discount: '20% OFF', image: '🍔' },
-    { id: 3, name: 'Noodle World', rating: 4.5, time: '?? mins', discount: '50% OFF', image: '🍜' },
-    { id: 4, name: 'Sushi Paradise', rating: 3.2, time: 'Unknown', discount: '15% OFF', image: '🍱' },
-    { id: 5, name: 'Taco Chaos', rating: 1.9, time: 'Eventually', discount: '100% OFF', image: '🌮' },
-  ]
+  useEffect(() => {
+    if (screen !== 'tracking') return
+    const t = setInterval(() => setTrackingTime(TRACKING_TIMES[Math.floor(Math.random() * TRACKING_TIMES.length)]), 3000)
+    return () => clearInterval(t)
+  }, [screen])
 
-  const menuItems = [
-    { id: 1, name: 'Pepperoni Pizza', price: 199, category: 'Drinks' },
-    { id: 2, name: 'Cheese Burst Pizza', price: 249, category: 'Drinks' },
-    { id: 3, name: 'Coca Cola', price: 89, category: 'Drinks' },
-    { id: 4, name: 'Chocolate Milkshake', price: 99, category: 'Drinks' },
-    { id: 5, name: 'Garlic Bread', price: 129, category: 'Pizza' },
-    { id: 6, name: 'Chocolate Cake', price: 149, category: 'Desserts' },
-  ]
+  useEffect(() => {
+    if (chaosRef.current) clearInterval(chaosRef.current)
+    if (!chaosMode) { setChaosPrices({}); setChaosBtnPos({ x:0, y:0 }); return }
+    chaosRef.current = setInterval(() => {
+      const newPrices: Record<number, number> = {}
+      MENU_ITEMS.forEach(i => { newPrices[i.id] = i.price + Math.floor(Math.random() * 60 - 30) })
+      setChaosPrices(newPrices)
+      setChaosBtnPos({ x: Math.random() * 40 - 20, y: Math.random() * 20 - 10 })
+    }, 1500)
+    return () => { if (chaosRef.current) clearInterval(chaosRef.current) }
+  }, [chaosMode])
 
-  const addToCart = (item: any) => {
-    setCartItems([...cartItems, item])
+  /* ── Helpers ── */
+  const addToCart = (item: MenuItem) => setCartItems(p => [...p, item])
+  const price = (item: MenuItem) => chaosPrices[item.id] ?? item.price
+
+  function navTo(s: typeof screen) {
+    if (s === 'cart' && cartItems.length === 0) { alert('Cart is empty! Add some chaos first.'); return }
+    setScreen(s)
   }
 
-  const getRandomPosition = () => {
-    if (!chaosMode) return {}
-    return {
-      position: 'absolute' as const,
-      left: `${Math.random() * 80}%`,
-      top: `${Math.random() * 50}%`,
-    }
-  }
-
+  /* ─────────────────────────────────────────────── RENDER ─── */
   return (
-    <div className="min-h-screen bg-[#0f0f0f] text-white overflow-hidden">
-      {/* Home Screen */}
+    <div style={{ minHeight:'100vh', background:'#0f0f0f', color:'#fff', fontFamily:'Inter, system-ui, sans-serif' }}>
+
+      {/* ══════════════════════════════════ NAVBAR ══ */}
+      <nav className="navbar">
+        <span className="nav-logo">Menu<span>Maze</span></span>
+        <div className="nav-links">
+          {(['Home','Restaurants','Orders','Profile'] as const).map(l => (
+            <button key={l} className={`nav-link ${l === 'Home' && screen === 'home' ? 'active' : ''}`}
+              onClick={() => l === 'Home' ? setScreen('home') : undefined}
+            >{l}</button>
+          ))}
+        </div>
+      </nav>
+
+      {/* ══════════════════════════════════ HOME ══ */}
       {screen === 'home' && (
-        <div className="min-h-screen pb-20">
-          {/* Header */}
-          <div className="text-center py-8 border-b border-gray-700">
-            <h1 className="chaos-font neon-red text-5xl mb-2">MENUMAZE</h1>
-            <p className="text-gray-400 text-sm">Ordering food has never been this confusing.</p>
-          </div>
+        <div style={{ paddingBottom:'5rem' }}>
 
-          {/* Search Bar */}
-          <div className="p-4">
-            <div className="relative mb-6">
-              <Search className="absolute left-3 top-3 text-gray-500" size={20} />
+          {/* Hero search */}
+          <div style={{ padding:'3rem 1.5rem 2rem', textAlign:'center', borderBottom:'1px solid #1e1e1e' }}>
+            <span className="ux-flag" style={{ marginBottom:'1rem', display:'inline-flex' }}>
+              ⚠ UX Violation: Broken Search Relevance
+            </span>
+            <h1 className="display-xl" style={{ marginBottom:'1.75rem' }}>
+              Order Food.<br />
+              <span style={{ color:'#ff3b3b' }}>Get Confused.</span>
+            </h1>
+            <div style={{ maxWidth:'38rem', margin:'0 auto', position:'relative' }}>
+              <Search style={{ position:'absolute', left:'1.25rem', top:'50%', transform:'translateY(-50%)', color:'#555', width:'1.125rem', height:'1.125rem' }} />
               <input
+                className="search-bar"
                 type="text"
-                placeholder="Search food, restaurants, or maybe something else..."
-                className="w-full bg-[#1a1a1a] border border-gray-700 rounded-lg pl-10 pr-4 py-3 text-xs text-gray-300 focus:outline-none focus:border-red-500"
+                placeholder='Search food, restaurants… or something else.'
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
               />
-              <span className="violation-badge absolute right-2 top-2">⚠ Broken Search</span>
+              {/* broken results dropdown */}
+              {searchFocused && searchQuery.length > 0 && (
+                <div style={{ position:'absolute', top:'calc(100% + 0.5rem)', left:0, right:0, background:'#1a1a1a', border:'1px solid #2a2a2a', borderRadius:'12px', padding:'0.75rem', zIndex:50 }}>
+                  <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'0.625rem' }}>
+                    <span style={{ fontSize:'0.6875rem', color:'#555', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.08em' }}>
+                      Results for "{searchQuery}"
+                    </span>
+                    <span className="ux-flag">⚠ Broken Results</span>
+                  </div>
+                  {(searchResults.length ? searchResults : ['No results (but here are some anyway)', 'Mineral Water', 'Random Product']).map(r => (
+                    <div key={r} style={{ padding:'0.625rem 0.75rem', borderRadius:'8px', fontSize:'0.875rem', cursor:'pointer', color:'#aaa', transition:'background 0.1s' }}
+                      onMouseEnter={e => (e.currentTarget.style.background='#222')}
+                      onMouseLeave={e => (e.currentTarget.style.background='transparent')}
+                    >{r}</div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Search Results (when focused) */}
-          <div className="px-4 mb-6">
-            <p className="text-gray-500 text-xs mb-3">Search results for "pizza":</p>
-            <div className="space-y-2">
-              {['Cold Coffee', 'Chocolate Cake', 'Burger Combo', 'Random Grocery Items'].map(item => (
-                <div key={item} className="bg-[#1a1a1a] p-3 rounded border border-gray-700 text-xs">
-                  {item}
-                </div>
+          {/* Category filters */}
+          <div style={{ padding:'1.5rem 1.5rem 0' }}>
+            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'0.875rem' }}>
+              <span className="label">Categories</span>
+              <span className="ux-flag">⚠ Mixed Category Logic</span>
+            </div>
+            <div style={{ display:'flex', gap:'0.5rem', overflowX:'auto', paddingBottom:'0.25rem', scrollbarWidth:'none' }}>
+              {CATEGORIES.map(c => (
+                <button key={c} className={`pill ${activeCategory === c ? 'selected' : ''}`}
+                  onClick={() => setActiveCategory(c)}
+                >{c}</button>
               ))}
             </div>
-          </div>
 
-          {/* Restaurant Grid */}
-          <div className="px-4">
-            <h2 className="chaos-font neon-green text-lg mb-4">FEATURED RESTAURANTS</h2>
-            <div className="space-y-3">
-              {restaurants.map((restaurant, idx) => (
-                <div
-                  key={restaurant.id}
-                  onClick={() => {
-                    setCartItems([])
-                    setScreen('restaurant')
-                  }}
-                  className="bg-[#1a1a1a] p-4 rounded-lg border border-gray-700 cursor-pointer hover:border-red-500 transition relative group"
-                  style={chaosMode && idx % 2 === 0 ? getRandomPosition() : {}}
-                >
-                  <div className="flex justify-between items-start mb-3">
-                    <div className="flex-1">
-                      <div className="text-2xl mb-1">{restaurant.image}</div>
-                      <h3 className="font-bold text-white">{restaurant.name}</h3>
-                      <div className="flex gap-3 mt-2 text-xs text-gray-400">
-                        <span>⭐ {restaurant.rating}</span>
-                        <span>{restaurant.time}</span>
-                      </div>
-                    </div>
-                    <div className="neon-red font-bold text-sm">{restaurant.discount}</div>
-                  </div>
-                  {idx === 0 && <span className="violation-badge">⚠ Misleading Discount</span>}
-                  {idx === 2 && <span className="violation-badge">⚠ Unclear Info</span>}
+            {/* Intentionally wrong items under selected category */}
+            {activeCategory && (
+              <div style={{ marginTop:'1rem', padding:'1rem', background:'#1a1a1a', borderRadius:'12px', border:'1px solid #2a2a2a' }}>
+                <p style={{ fontSize:'0.75rem', color:'#555', margin:'0 0 0.75rem', fontWeight:600 }}>
+                  {activeCategory === 'Drinks' ? '🥤 Items in "Drinks"' : `Items in "${activeCategory}"`}:
+                </p>
+                <div style={{ display:'flex', flexDirection:'column', gap:'0.375rem' }}>
+                  {activeCategory === 'Drinks'
+                    ? ['Margherita Pizza 🍕', 'Pepperoni Pizza 🍕', 'Garlic Bread 🍞', 'Coca Cola 🥤']
+                    : activeCategory === 'Pizza'
+                    ? ['Mango Lassi 🥛', 'Orange Juice 🍊', 'Cold Brew ☕']
+                    : activeCategory === 'Desserts'
+                    ? ['Chicken Wings 🍗', 'Veg Biryani 🍛', 'Caesar Salad 🥗']
+                    : ['Just some random items here...', 'And here...', 'And here too...']
+                  }
+                  {(activeCategory === 'Drinks'
+                    ? ['Margherita Pizza 🍕', 'Pepperoni Pizza 🍕', 'Garlic Bread 🍞', 'Coca Cola 🥤']
+                    : ['Item A', 'Item B', 'Item C']
+                  ).map(item => (
+                    <div key={item} style={{ fontSize:'0.875rem', color:'#aaa', padding:'0.375rem 0' }}>{item}</div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Chaos Toggle */}
-          <div className="fixed bottom-20 left-4 right-4 bg-[#1a1a1a] p-4 rounded-lg border border-gray-700">
-            <div className="flex items-center justify-between">
-              <label className="text-sm chaos-font">Enable Chaos Mode</label>
-              <button
-                onClick={() => setChaosMode(!chaosMode)}
-                className={`w-12 h-6 rounded-full ${chaosMode ? 'bg-red-500' : 'bg-gray-600'} transition relative`}
-              >
-                <div className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition ${chaosMode ? 'right-0.5' : 'left-0.5'}`} />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Restaurant Menu Screen */}
-      {screen === 'restaurant' && (
-        <div className="min-h-screen pb-32">
-          {/* Header */}
-          <div className="sticky top-0 bg-[#0f0f0f] border-b border-gray-700 p-4 flex items-center gap-3">
-            <button
-              onClick={() => setScreen('home')}
-              className="hover:text-red-400"
-            >
-              <ChevronLeft size={24} />
-            </button>
-            <h1 className="chaos-font text-xl">Pizza Planet</h1>
-          </div>
-
-          {/* Banner */}
-          <div className="h-40 bg-gradient-to-b from-red-900 to-red-950 relative overflow-hidden">
-            <div className="absolute inset-0 flex items-center justify-center text-6xl">🍕</div>
-            <div className="violation-badge absolute top-4 right-4">⚠ Poor UX</div>
-          </div>
-
-          {/* Restaurant Info */}
-          <div className="p-4 border-b border-gray-700">
-            <div className="flex justify-between items-start mb-2">
-              <div>
-                <h2 className="font-bold text-xl mb-1">Pizza Planet</h2>
-                <div className="flex gap-3 text-sm text-gray-400">
-                  <span>⭐ 4.8</span>
-                  <span className="text-red-400">Delivery: 12–40 mins</span>
-                </div>
-              </div>
-              <div className="neon-green text-lg font-bold">90% OFF</div>
-            </div>
-          </div>
-
-          {/* Menu Categories - Intentionally Mixed */}
-          <div className="p-4">
-            <h3 className="chaos-font neon-blue text-lg mb-4">MENU (CONFUSED CATEGORIES)</h3>
-
-            {/* Drinks Category with Pizza Items */}
-            <div className="mb-6">
-              <h4 className="font-bold text-red-400 mb-3 text-sm">🥤 DRINKS (But Actually Pizza)</h4>
-              <span className="violation-badge mb-3 block w-fit">⚠ Mixed Categories</span>
-              <div className="space-y-3">
-                {menuItems.slice(0, 4).map(item => (
-                  <div key={item.id} className="bg-[#1a1a1a] p-4 rounded-lg border border-gray-700">
-                    <div className="flex justify-between items-start mb-2">
-                      <div className="flex-1">
-                        <h5 className="font-bold text-white mb-1">{item.name}</h5>
-                        <p className="text-xs text-gray-400">Category: {item.category}</p>
-                      </div>
-                      <div className="neon-green font-bold">₹{item.price}</div>
-                    </div>
-                    <button
-                      onClick={() => addToCart(item)}
-                      className={`w-full mt-2 py-2 rounded text-xs font-bold transition ${
-                        ['Add Maybe', 'Possibly Add', 'Try Adding', 'Perhaps?'][item.id % 4]
-                      }`}
-                      style={{
-                        background: ['#ff3b3b', '#00ff9c', '#00c2ff', '#ff6b6b'][item.id % 4],
-                        color: '#000',
-                      }}
-                    >
-                      {['Add Maybe', 'Possibly Add', 'Try Adding', 'Perhaps?'][item.id % 4]}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Desserts */}
-            <div>
-              <h4 className="font-bold text-green-400 mb-3 text-sm">🍰 DESSERTS</h4>
-              <div className="space-y-3">
-                {menuItems.slice(4).map(item => (
-                  <div key={item.id} className="bg-[#1a1a1a] p-4 rounded-lg border border-gray-700">
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <h5 className="font-bold text-white">{item.name}</h5>
-                        <p className="text-xs text-gray-400">Category: {item.category}</p>
-                      </div>
-                      <div className="neon-green font-bold">₹{item.price}</div>
-                    </div>
-                    <button
-                      onClick={() => addToCart(item)}
-                      className="w-full mt-2 bg-blue-500 text-black py-2 rounded text-xs font-bold hover:bg-blue-400 transition"
-                    >
-                      Add to Cart
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Cart Screen */}
-      {screen === 'cart' && (
-        <div className="min-h-screen pb-32">
-          {/* Header */}
-          <div className="sticky top-0 bg-[#0f0f0f] border-b border-gray-700 p-4 flex items-center gap-3">
-            <button
-              onClick={() => setScreen('restaurant')}
-              className="hover:text-red-400"
-            >
-              <ChevronLeft size={24} />
-            </button>
-            <h1 className="chaos-font text-xl">YOUR CART</h1>
-          </div>
-
-          {/* Price Display (Wrong) */}
-          <div className="sticky top-16 bg-[#0f0f0f] p-4 border-b border-gray-700">
-            <div className="text-center">
-              <p className="text-gray-400 text-xs mb-1">Total (Misleading):</p>
-              <p className="chaos-font neon-red text-3xl">₹{cartItems.reduce((sum, item) => sum + item.price, 0)}</p>
-              <span className="violation-badge mt-2 inline-block">⚠ False Total</span>
-            </div>
-          </div>
-
-          {/* Cart Items */}
-          <div className="p-4">
-            {cartItems.length === 0 ? (
-              <div className="text-center py-8 text-gray-400">
-                <p className="mb-4">Your cart is empty. Go add some impossible items!</p>
-                <button
-                  onClick={() => setScreen('restaurant')}
-                  className="bg-red-500 text-black px-6 py-2 rounded font-bold hover:bg-red-400 transition"
-                >
-                  Browse Menu
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3 mb-6">
-                {cartItems.map((item, idx) => (
-                  <div key={idx} className="bg-[#1a1a1a] p-3 rounded-lg border border-gray-700 flex justify-between items-center">
-                    <div>
-                      <p className="font-bold text-sm">{item.name}</p>
-                      <p className="text-xs text-gray-400">Qty: 1</p>
-                    </div>
-                    <p className="neon-green font-bold">₹{item.price}</p>
-                  </div>
-                ))}
               </div>
             )}
           </div>
 
-          {/* Breakdown - Intentionally Confusing */}
-          {cartItems.length > 0 && (
-            <div className="p-4 bg-[#1a1a1a] border border-gray-700 rounded-lg mx-4 mb-6">
-              <h3 className="chaos-font neon-blue mb-3">MYSTERIOUS CHARGES</h3>
-              <div className="space-y-2 text-sm mb-4">
-                <div className="flex justify-between text-gray-400">
-                  <span>Subtotal:</span>
-                  <span className="neon-green">₹{cartItems.reduce((sum, item) => sum + item.price, 0)}</span>
+          {/* Restaurant grid */}
+          <div style={{ padding:'1.5rem' }}>
+            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1rem' }}>
+              <span className="label">Featured Restaurants</span>
+              <span className="ux-flag">⚠ Misleading Discounts</span>
+            </div>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(min(100%, 22rem), 1fr))', gap:'0.875rem' }}>
+              {RESTAURANTS.map((r, idx) => (
+                <div
+                  key={r.id}
+                  className="card"
+                  style={{ padding:'1.25rem', cursor:'pointer', overflow:'hidden' }}
+                  onClick={() => { setCartItems([]); setScreen('restaurant') }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)' }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.transform = '' }}
+                >
+                  {/* Banner */}
+                  <div style={{ height:'7rem', background:`linear-gradient(135deg, #1c1c1c 0%, #111 100%)`, borderRadius:'8px', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'3rem', marginBottom:'1rem', position:'relative' }}>
+                    {r.emoji}
+                    <div style={{ position:'absolute', top:'0.5rem', right:'0.5rem' }}>
+                      <span className={`badge-red ${chaosMode ? 'chaos-flash' : ''}`}>{r.discount}</span>
+                    </div>
+                  </div>
+
+                  {/* Info */}
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
+                    <div>
+                      <h3 style={{ fontWeight:700, fontSize:'1rem', margin:'0 0 0.2rem' }}>{r.name}</h3>
+                      <p style={{ fontSize:'0.75rem', color:'#666', margin:0 }}>{r.cuisine}</p>
+                    </div>
+                    <div style={{ display:'flex', alignItems:'center', gap:'0.25rem', background:'#222', border:'1px solid #333', borderRadius:'999px', padding:'0.2rem 0.5rem' }}>
+                      <span style={{ fontSize:'0.75rem' }}>⭐</span>
+                      <span style={{ fontSize:'0.75rem', fontWeight:700 }}>{r.rating}</span>
+                    </div>
+                  </div>
+
+                  <div style={{ display:'flex', alignItems:'center', gap:'0.5rem', marginTop:'0.625rem' }}>
+                    <Clock style={{ width:'0.75rem', height:'0.75rem', color:'#555' }} />
+                    <span style={{ fontSize:'0.75rem', color:'#888' }}>{r.time}</span>
+                  </div>
+
+                  {idx === 0 && <div style={{ marginTop:'0.75rem' }}><span className="ux-flag">⚠ Misleading Discount</span></div>}
+                  {idx === 1 && <div style={{ marginTop:'0.75rem' }}><span className="ux-flag">⚠ Unclear Delivery Time</span></div>}
+                  {idx === 2 && <div style={{ marginTop:'0.75rem' }}><span className="ux-flag">⚠ Missing Critical Info</span></div>}
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Platform Fee:</span>
-                  <span className="text-red-400">₹45</span>
+              ))}
+            </div>
+          </div>
+
+          {/* Chaos Mode toggle */}
+          <div style={{ margin:'0 1.5rem 1.5rem', padding:'1.25rem', background:'#1a1a1a', border:'1px solid #2a2a2a', borderRadius:'12px', display:'flex', alignItems:'center', justifyContent:'space-between', gap:'1rem' }}>
+            <div>
+              <p style={{ fontWeight:700, fontSize:'0.9375rem', margin:'0 0 0.25rem' }}>⚡ Chaos Mode</p>
+              <p style={{ fontSize:'0.8125rem', color:'#666', margin:0 }}>Enables unpredictable UI behavior — buttons shift, prices fluctuate, discounts flash.</p>
+            </div>
+            <button
+              className="toggle-track"
+              style={{ background: chaosMode ? '#ff3b3b' : '#333' }}
+              onClick={() => setChaosMode(p => !p)}
+            >
+              <div className="toggle-thumb" style={{ left: chaosMode ? '1.5rem' : '0.1875rem' }} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════ RESTAURANT ══ */}
+      {screen === 'restaurant' && (
+        <div style={{ paddingBottom:'5rem' }}>
+          <div className="screen-header">
+            <button className="icon-btn" onClick={() => setScreen('home')}><ChevronLeft size={18} /></button>
+            <div style={{ flex:1 }}>
+              <h1 style={{ fontWeight:800, fontSize:'1.0625rem', margin:'0 0 0.1rem', letterSpacing:'-0.02em' }}>Pizza Planet</h1>
+              <div style={{ display:'flex', gap:'0.5rem', alignItems:'center' }}>
+                <span style={{ fontSize:'0.6875rem', color:'#888' }}>⭐ 4.8</span>
+                <span style={{ fontSize:'0.6875rem', color:'#555' }}>•</span>
+                <span style={{ fontSize:'0.6875rem', color:'#888' }}>12–40 mins</span>
+              </div>
+            </div>
+            <span className="ux-flag">⚠ Poor UX</span>
+          </div>
+
+          {/* Banner */}
+          <div style={{ height:'11rem', background:'linear-gradient(160deg, #2a0808 0%, #0f0f0f 100%)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'5rem', position:'relative', borderBottom:'1px solid #1e1e1e' }}>
+            🍕
+            <div style={{ position:'absolute', bottom:'0.75rem', left:'1.25rem' }}>
+              <span className={`badge-red ${chaosMode ? 'chaos-flash' : ''}`} style={{ fontSize:'0.75rem', padding:'0.3rem 0.75rem' }}>90% OFF</span>
+            </div>
+            <div style={{ position:'absolute', top:'0.75rem', right:'1.25rem', display:'flex', gap:'0.5rem' }}>
+              <span style={{ fontSize:'0.75rem', color:'#888', display:'flex', alignItems:'center', gap:'0.3rem' }}>
+                <MapPin style={{ width:'0.75rem', height:'0.75rem' }} /> 1.2 km
+              </span>
+            </div>
+          </div>
+
+          {/* Tabs */}
+          <div className="tab-bar" style={{ padding:'0 0', borderBottom: '1px solid #1e1e1e' }}>
+            {MENU_TABS.map(t => (
+              <button key={t} className={`tab ${activeMenuTab === t ? 'active' : ''}`}
+                onClick={() => {
+                  // chaos: clicking Drinks shows Pizza tab content anyway
+                  if (chaosMode) setActiveMenuTab(MENU_TABS[Math.floor(Math.random() * MENU_TABS.length)])
+                  else setActiveMenuTab(t)
+                }}
+              >{t}</button>
+            ))}
+          </div>
+
+          {activeMenuTab === 'Drinks' && (
+            <div style={{ padding:'0.75rem 1.25rem 0.25rem' }}>
+              <span className="ux-flag">⚠ Mixed Category — Pizza items inside "Drinks"</span>
+            </div>
+          )}
+
+          {/* Menu items */}
+          <div style={{ padding:'1rem 1.25rem', display:'flex', flexDirection:'column', gap:'0.75rem' }}>
+            {displayedMenuItems.map(item => (
+              <div key={item.id} className="card" style={{ padding:'1rem', display:'flex', gap:'1rem', alignItems:'center' }}>
+                <div style={{ width:'3.75rem', height:'3.75rem', borderRadius:'10px', background:'#222', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'1.75rem', flexShrink:0 }}>
+                  {item.emoji}
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Delivery Fee:</span>
-                  <span className="text-red-400">₹60</span>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <h4 style={{ fontWeight:700, fontSize:'0.9375rem', margin:'0 0 0.2rem' }}>{item.name}</h4>
+                  <p style={{ fontSize:'0.75rem', color:'#666', margin:'0 0 0.5rem' }}>Category: {item.category}</p>
+                  <span className={`price ${chaosMode ? 'chaos-price' : ''}`}>₹{price(item)}</span>
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Weather Fee:</span>
-                  <span className="text-red-400">₹30</span>
+                <button
+                  className={`btn btn-outline ${chaosMode ? 'chaos-wiggle' : ''}`}
+                  style={{
+                    flexShrink:0, fontSize:'0.8125rem',
+                    transform: chaosMode ? `translate(${chaosBtnPos.x}px, ${chaosBtnPos.y}px)` : '',
+                  }}
+                  onClick={() => addToCart(item)}
+                >
+                  {item.addLabel}
+                </button>
+              </div>
+            ))}
+
+            <div style={{ textAlign:'center', padding:'0.5rem' }}>
+              <span className="ux-flag">⚠ Inconsistent Button Labels</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════ CART ══ */}
+      {screen === 'cart' && (
+        <div style={{ paddingBottom:'5rem' }}>
+          <div className="screen-header">
+            <button className="icon-btn" onClick={() => setScreen('restaurant')}><ChevronLeft size={18} /></button>
+            <div style={{ flex:1 }}>
+              <h1 style={{ fontWeight:800, fontSize:'1.0625rem', margin:'0 0 0.1rem', letterSpacing:'-0.02em' }}>Your Cart</h1>
+              {cartItems.length > 0 && <p style={{ fontSize:'0.6875rem', color:'#888', margin:0 }}>{cartItems.length} item{cartItems.length > 1 ? 's' : ''}</p>}
+            </div>
+          </div>
+
+          {cartItems.length === 0 ? (
+            <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:'60vh', textAlign:'center', padding:'2rem' }}>
+              <div style={{ fontSize:'3.5rem', marginBottom:'1.25rem' }}>🛒</div>
+              <h2 style={{ fontWeight:800, fontSize:'1.25rem', margin:'0 0 0.5rem', letterSpacing:'-0.02em' }}>Empty cart. Typical.</h2>
+              <p style={{ color:'#666', margin:'0 0 1.75rem', fontSize:'0.9375rem' }}>Go add some impossible items!</p>
+              <button className="btn btn-red" onClick={() => setScreen('restaurant')}>Browse Menu</button>
+            </div>
+          ) : (
+            <div style={{ padding:'1.25rem' }}>
+
+              {/* Misleading total at TOP */}
+              <div style={{ padding:'1.25rem', background:'#1a1a1a', borderRadius:'12px', border:'1px solid #2a2a2a', marginBottom:'1rem', textAlign:'center', position:'relative' }}>
+                <span className="ux-flag" style={{ position:'absolute', top:'0.625rem', right:'0.75rem' }}>⚠ False Total</span>
+                <p style={{ fontSize:'0.75rem', color:'#555', margin:'0 0 0.375rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.08em' }}>Total</p>
+                <p style={{ fontSize:'2.75rem', fontWeight:900, letterSpacing:'-0.04em', margin:0, color:'#fff' }}>₹{cartTotal}</p>
+              </div>
+
+              {/* Items */}
+              <span className="label" style={{ display:'block', marginBottom:'0.625rem' }}>Items</span>
+              <div style={{ display:'flex', flexDirection:'column', gap:'0.5rem', marginBottom:'1rem' }}>
+                {cartItems.map((item, idx) => (
+                  <div key={idx} className="card" style={{ padding:'0.875rem', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                    <div style={{ display:'flex', gap:'0.75rem', alignItems:'center' }}>
+                      <span style={{ fontSize:'1.5rem' }}>{item.emoji}</span>
+                      <div>
+                        <p style={{ fontWeight:600, fontSize:'0.9375rem', margin:'0 0 0.125rem' }}>{item.name}</p>
+                        <p style={{ fontSize:'0.75rem', color:'#555', margin:0 }}>Qty: 1</p>
+                      </div>
+                    </div>
+                    <span className={`price ${chaosMode ? 'chaos-price' : ''}`}>₹{price(item)}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Hidden charges */}
+              <div style={{ padding:'1.125rem', background:'#1a1a1a', border:'1px solid #2a2a2a', borderRadius:'12px', marginBottom:'0.75rem' }}>
+                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'0.875rem' }}>
+                  <span style={{ fontWeight:700, fontSize:'0.875rem' }}>Billing Breakdown</span>
+                  <span className="ux-flag">⚠ Hidden Costs</span>
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Happiness Fee:</span>
-                  <span className="text-red-400">₹20</span>
-                </div>
-                <div className="border-t border-gray-600 pt-2 mt-2 flex justify-between font-bold">
-                  <span className="neon-red">ACTUAL TOTAL:</span>
-                  <span className="neon-red">₹{cartItems.reduce((sum, item) => sum + item.price, 0) + 155}</span>
+                {[
+                  { label:'Subtotal',      val:`₹${cartTotal}`,  color:'#fff' },
+                  { label:'Platform Fee',  val:'₹45',            color:'#ff3b3b' },
+                  { label:'Delivery Fee',  val:'₹60',            color:'#ff3b3b' },
+                  { label:'Weather Fee',   val:'₹30',            color:'#ff3b3b' },
+                  { label:'Happiness Fee', val:'₹20',            color:'#ff3b3b' },
+                ].map(row => (
+                  <div key={row.label} style={{ display:'flex', justifyContent:'space-between', fontSize:'0.875rem', marginBottom:'0.5rem' }}>
+                    <span style={{ color:'#888' }}>{row.label}</span>
+                    <span style={{ fontWeight:600, color:row.color }}>{row.val}</span>
+                  </div>
+                ))}
+                <div style={{ borderTop:'1px solid #2a2a2a', paddingTop:'0.75rem', marginTop:'0.25rem', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                  <span style={{ fontWeight:800, fontSize:'0.9375rem', color:'#ff3b3b' }}>Actual Total</span>
+                  <span style={{ fontWeight:900, fontSize:'1.25rem', color:'#ff3b3b', letterSpacing:'-0.03em' }}>₹{actualTotal}</span>
                 </div>
               </div>
-              <span className="violation-badge">⚠ Hidden Costs</span>
-            </div>
-          )}
 
-          {/* Checkout Button - Hidden and Weird */}
-          {cartItems.length > 0 && (
-            <button
-              onClick={() => setScreen('loading')}
-              className="fixed right-4 top-4 bg-red-500 text-black px-3 py-1 rounded text-xs font-bold hover:bg-red-400 transition"
-              style={chaosMode ? getRandomPosition() : {}}
-            >
-              Proceed If You Dare
-            </button>
-          )}
-          <span className="violation-badge block mx-4 mb-4 w-fit">⚠ Hidden Checkout</span>
-        </div>
-      )}
+              <p style={{ fontSize:'0.6875rem', color:'#444', textAlign:'center', margin:'0 0 6rem' }}>
+                * The total shown above may or may not reflect reality.
+              </p>
 
-      {/* Loading Screen */}
-      {screen === 'loading' && (
-        <div className="min-h-screen flex flex-col items-center justify-center">
-          <div className="text-center">
-            <div className="mb-8">
-              <Loader size={48} className="neon-blue animate-spin mx-auto mb-4" />
-            </div>
-            <h2 className="chaos-font neon-green text-2xl mb-4">PROCESSING...</h2>
-            <p className="text-gray-400 text-sm min-h-12 animate-pulse px-4">
-              {loadingMessages[loadingMessage]}
-            </p>
-            <button
-              onClick={() => setScreen('tracking')}
-              className="mt-8 bg-green-500 text-black px-6 py-2 rounded font-bold hover:bg-green-400 transition"
-            >
-              Continue to Tracking
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Order Tracking Screen */}
-      {screen === 'tracking' && (
-        <div className="min-h-screen pb-20">
-          {/* Header */}
-          <div className="sticky top-0 bg-[#0f0f0f] border-b border-gray-700 p-4 flex items-center gap-3">
-            <button
-              onClick={() => setScreen('home')}
-              className="hover:text-red-400"
-            >
-              <ChevronLeft size={24} />
-            </button>
-            <h1 className="chaos-font text-xl">TRACKING</h1>
-          </div>
-
-          {/* Broken Map */}
-          <div className="h-64 bg-gradient-to-b from-blue-900 to-blue-950 relative overflow-hidden mx-4 mt-4 rounded-lg border border-gray-700">
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-full h-full flex items-center justify-center">
-                <svg className="w-full h-full" viewBox="0 0 400 300">
-                  {/* Simplified map background */}
-                  <rect width="400" height="300" fill="#1a3a52" />
-                  {/* Driver moving away */}
-                  <circle
-                    cx="200"
-                    cy="150"
-                    r="15"
-                    fill="#ff3b3b"
+              {/* HIDDEN CHECKOUT — requires scrolling and is off-center + small */}
+              <div style={{ padding:'1rem', background:'#111', border:'1px solid #1e1e1e', borderRadius:'12px', position:'relative' }}>
+                <span className="ux-flag" style={{ marginBottom:'0.75rem', display:'inline-flex' }}>⚠ Hidden Checkout Button</span>
+                <div style={{ display:'flex', justifyContent:'flex-start', paddingLeft: chaosMode ? `${Math.random() * 40 + 10}%` : '15%' }}>
+                  <button
+                    className="btn btn-red"
                     style={{
-                      animation: 'moveAway 8s ease-in-out infinite',
+                      fontSize:'0.8125rem',
+                      padding:'0.5rem 1rem',
+                      transform: chaosMode ? `translate(${chaosBtnPos.x * 2}px, ${chaosBtnPos.y}px)` : '',
+                      transition:'transform 0.3s ease',
                     }}
-                  />
-                  <circle cx="50" cy="250" r="20" fill="#00c2ff" opacity="0.5" />
-                </svg>
-              </div>
-            </div>
-            <span className="violation-badge absolute top-2 left-2">⚠ Broken Map</span>
-          </div>
-
-          <style>{`
-            @keyframes moveAway {
-              0% { cx: 200; }
-              50% { cx: 380; }
-              100% { cx: 200; }
-            }
-          `}</style>
-
-          {/* Status Updates */}
-          <div className="p-4 mt-6">
-            <h3 className="chaos-font neon-red mb-4">STATUS UPDATES (INCONSISTENT)</h3>
-            <div className="space-y-3">
-              <div className="bg-[#1a1a1a] p-4 rounded-lg border border-gray-700">
-                <p className="text-sm mb-2">
-                  <span className="neon-green">Driver Status:</span>
-                </p>
-                <p className="chaos-font text-xl text-red-400">
-                  Arriving in {trackingTime} minutes
-                </p>
-                <p className="text-xs text-gray-400 mt-2">(Changes randomly every 3 seconds)</p>
-              </div>
-
-              <div className="bg-[#1a1a1a] p-4 rounded-lg border border-gray-700">
-                <p className="text-sm neon-blue mb-2">Your food is on a mysterious journey.</p>
-                <div className="text-xs text-gray-400 space-y-1">
-                  <p>📍 Last location: Somewhere</p>
-                  <p>🔄 Direction: Unpredictable</p>
-                  <p>⚡ Speed: Variable</p>
-                </div>
-              </div>
-
-              <div className="bg-[#1a1a1a] p-4 rounded-lg border border-gray-700">
-                <div className="flex items-center gap-2 mb-2">
-                  <Zap size={16} className="neon-green" />
-                  <span className="text-sm font-bold">Live Updates</span>
-                </div>
-                <div className="text-xs text-gray-400 space-y-1">
-                  <p>3m ago - Driver accepted your order</p>
-                  <p>1m ago - Driver picked up food (maybe)</p>
-                  <p>30s ago - Driver is lost (probably)</p>
+                    onClick={() => setScreen('loading')}
+                  >
+                    Proceed If You Dare
+                  </button>
                 </div>
               </div>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* ══════════════════════════════════ LOADING ══ */}
+      {screen === 'loading' && (
+        <div style={{ minHeight:'100vh', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:'2rem' }}>
+          <div style={{ padding:'2.5rem 2rem', background:'#1a1a1a', border:'1px solid #2a2a2a', borderRadius:'16px', width:'100%', maxWidth:'22rem', textAlign:'center' }}>
+            <div style={{ width:'3.5rem', height:'3.5rem', borderRadius:'50%', background:'rgba(0,194,255,0.08)', display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 1.5rem' }}>
+              <Loader2 size={26} style={{ color:'#00c2ff', animation:'spin 1s linear infinite' }} />
+            </div>
+            <h2 style={{ fontWeight:800, fontSize:'1.25rem', letterSpacing:'-0.03em', margin:'0 0 0.5rem' }}>Processing…</h2>
+            <p className="pulse" style={{ fontSize:'0.875rem', color:'#888', minHeight:'2.75rem', lineHeight:1.55, margin:'0 0 2rem' }}>
+              {LOADING_MSGS[loadingMsg]}
+            </p>
+            <span className="ux-flag" style={{ marginBottom:'1.25rem', display:'inline-flex' }}>⚠ Fake System Feedback</span>
+            <br /><br />
+            <button className="btn btn-white" style={{ width:'100%' }} onClick={() => setScreen('tracking')}>
+              Continue to Tracking →
+            </button>
+          </div>
+          <style>{`@keyframes spin { from{transform:rotate(0deg)}to{transform:rotate(360deg)} }`}</style>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════ TRACKING ══ */}
+      {screen === 'tracking' && (
+        <div style={{ paddingBottom:'5rem' }}>
+          <div className="screen-header">
+            <button className="icon-btn" onClick={() => setScreen('home')}><ChevronLeft size={18} /></button>
+            <h1 style={{ fontWeight:800, fontSize:'1.0625rem', margin:0, letterSpacing:'-0.02em' }}>Order Tracking</h1>
+            <span className="badge-blue" style={{ marginLeft:'auto' }}>Live</span>
           </div>
 
-          {/* Support Button */}
-          <div className="p-4">
-            <button
-              onClick={() => {
-                alert('Sorry, support is also broken. Please try again never.')
-              }}
-              className="w-full bg-blue-500 text-black py-3 rounded font-bold hover:bg-blue-400 transition mb-3"
-            >
+          {/* Map placeholder — driver moves AWAY */}
+          <div style={{ margin:'1rem 1.25rem', borderRadius:'12px', overflow:'hidden', border:'1px solid #2a2a2a', position:'relative' }}>
+            <svg viewBox="0 0 400 240" style={{ width:'100%', display:'block' }}>
+              {/* Background */}
+              <rect width="400" height="240" fill="#0d141f" />
+              {/* Grid */}
+              {[30,60,90,120,150,180,210].map(y => <line key={`h${y}`} x1="0" y1={y} x2="400" y2={y} stroke="#111820" strokeWidth="1" />)}
+              {[50,100,150,200,250,300,350].map(x => <line key={`v${x}`} x1={x} y1="0" x2={x} y2="240" stroke="#111820" strokeWidth="1" />)}
+              {/* Roads */}
+              <rect x="0" y="112" width="400" height="14" fill="#162030" rx="2" />
+              <rect x="190" y="0"  width="14" height="240" fill="#162030" rx="2" />
+              {/* User location — bottom left */}
+              <circle cx="60" cy="180" r="16" fill="rgba(0,194,255,0.12)" />
+              <circle cx="60" cy="180" r="8" fill="#00c2ff" opacity="0.9" />
+              <text x="78" y="185" fill="#00c2ff" fontSize="10" fontFamily="Inter,sans-serif" fontWeight="600">You</text>
+              {/* Driver — moves AWAY (top right) */}
+              <circle r="12" fill="#ff3b3b" opacity="0.9">
+                <animate attributeName="cx" values="200;360;200" dur="7s" repeatCount="indefinite" />
+                <animate attributeName="cy" values="119;60;119" dur="7s" repeatCount="indefinite" />
+              </circle>
+              <text fontSize="10" fontFamily="Inter,sans-serif" fontWeight="600" fill="#ff8080">
+                <animate attributeName="x" values="215;375;215" dur="7s" repeatCount="indefinite" />
+                <animate attributeName="y" values="115;55;115" dur="7s" repeatCount="indefinite" />
+                Driver
+              </text>
+            </svg>
+            <div style={{ position:'absolute', top:'0.625rem', left:'0.75rem' }}>
+              <span className="ux-flag">⚠ Driver Moving Away From You</span>
+            </div>
+          </div>
+
+          {/* ETA */}
+          <div style={{ margin:'0 1.25rem 1rem', padding:'1.25rem', background:'#1a1a1a', border:'1px solid #2a2a2a', borderRadius:'12px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+            <div>
+              <p style={{ fontSize:'0.75rem', color:'#666', margin:'0 0 0.25rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.08em' }}>Arriving In</p>
+              <p style={{ fontSize:'2.5rem', fontWeight:900, margin:0, color:'#ff3b3b', letterSpacing:'-0.04em' }}>
+                {trackingTime} <span style={{ fontSize:'1rem', fontWeight:500, color:'#888' }}>min</span>
+              </p>
+            </div>
+            <div style={{ textAlign:'right' }}>
+              <p style={{ fontSize:'0.75rem', color:'#555', margin:'0 0 0.25rem' }}>Updates randomly</p>
+              <RotateCcw size={14} style={{ color:'#444', animation:'spin 3s linear infinite' }} />
+            </div>
+          </div>
+          <style>{`@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}`}</style>
+
+          {/* Status message */}
+          <div style={{ margin:'0 1.25rem 1rem', padding:'1rem', background:'#1a1a1a', border:'1px solid #2a2a2a', borderRadius:'12px' }}>
+            <p style={{ fontWeight:600, fontSize:'0.875rem', color:'#00c2ff', margin:'0 0 0.25rem' }}>
+              Your food is on a mysterious journey.
+            </p>
+            <p style={{ fontSize:'0.8125rem', color:'#666', margin:0 }}>
+              We recommend staying optimistic.
+            </p>
+          </div>
+
+          {/* Status cards */}
+          <div style={{ padding:'0 1.25rem', display:'flex', flexDirection:'column', gap:'0.625rem' }}>
+            <span className="label" style={{ display:'block', marginBottom:'0.25rem' }}>Live Updates</span>
+
+            <div className="card" style={{ padding:'1rem' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:'0.5rem', marginBottom:'0.625rem' }}>
+                <MapPin style={{ width:'1rem', height:'1rem', color:'#00c2ff' }} />
+                <span style={{ fontWeight:700, fontSize:'0.875rem' }}>Driver Location</span>
+              </div>
+              {[['📍','Last seen: Somewhere'],['🔄','Direction: Unpredictable'],['⚡','Speed: Variable']].map(([icon,txt]) => (
+                <p key={txt as string} style={{ fontSize:'0.8125rem', color:'#666', margin:'0.25rem 0' }}>{icon} {txt}</p>
+              ))}
+            </div>
+
+            <div className="card" style={{ padding:'1rem' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:'0.5rem', marginBottom:'0.625rem' }}>
+                <Zap style={{ width:'1rem', height:'1rem', color:'#fbbf24' }} />
+                <span style={{ fontWeight:700, fontSize:'0.875rem' }}>Timeline</span>
+              </div>
+              {[
+                ['3m ago','Driver accepted your order'],
+                ['1m ago','Driver picked up food (maybe)'],
+                ['30s ago','Driver is lost (probably)'],
+              ].map(([t,txt]) => (
+                <div key={txt as string} style={{ display:'flex', gap:'0.75rem', alignItems:'baseline', marginBottom:'0.375rem' }}>
+                  <span style={{ fontSize:'0.6875rem', color:'#555', flexShrink:0 }}>{t}</span>
+                  <span style={{ fontSize:'0.8125rem', color:'#888' }}>{txt}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div style={{ padding:'1.25rem', display:'flex', flexDirection:'column', gap:'0.625rem' }}>
+            <button className="btn btn-outline" style={{ width:'100%', padding:'0.875rem' }}
+              onClick={() => alert('Sorry, support is also broken. Please try again never.')}>
               Contact Support (Broken)
             </button>
-            <button
-              onClick={() => setScreen('home')}
-              className="w-full bg-gray-700 text-white py-3 rounded font-bold hover:bg-gray-600 transition"
-            >
+            <button className="btn btn-ghost" style={{ width:'100%', padding:'0.875rem' }}
+              onClick={() => setScreen('home')}>
               Back to Home
             </button>
           </div>
         </div>
       )}
 
-      {/* Bottom Navigation */}
-      <div className="fixed bottom-0 left-0 right-0 bg-[#1a1a1a] border-t border-gray-700 flex items-center justify-around py-4">
-        <button
-          onClick={() => setScreen('home')}
-          className={`flex flex-col items-center gap-1 py-2 px-4 rounded ${screen === 'home' ? 'neon-red' : 'text-gray-400'}`}
-        >
-          <span className="text-lg">🏠</span>
-          <span className="text-xs">Home</span>
-        </button>
-        <button
-          onClick={() => setScreen('restaurant')}
-          className={`flex flex-col items-center gap-1 py-2 px-4 rounded ${screen === 'restaurant' ? 'neon-red' : 'text-gray-400'}`}
-        >
-          <span className="text-lg">🍽️</span>
-          <span className="text-xs">Menu</span>
-        </button>
-        <button
-          onClick={() => cartItems.length > 0 ? setScreen('cart') : alert('Cart is empty!')}
-          className={`flex flex-col items-center gap-1 py-2 px-4 rounded relative ${screen === 'cart' ? 'neon-red' : 'text-gray-400'}`}
-        >
-          <span className="text-lg">🛒</span>
-          {cartItems.length > 0 && <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">{cartItems.length}</span>}
-          <span className="text-xs">Cart</span>
-        </button>
-        <button
-          onClick={() => setScreen('tracking')}
-          className={`flex flex-col items-center gap-1 py-2 px-4 rounded ${screen === 'tracking' ? 'neon-red' : 'text-gray-400'}`}
-        >
-          <span className="text-lg">📍</span>
-          <span className="text-xs">Track</span>
-        </button>
+      {/* ══════════════════════════════════ BOTTOM NAV ══ */}
+      <div className="bottom-nav">
+        {([
+          { id:'home',       icon:<Home size={20} />,             label:'Home'  },
+          { id:'restaurant', icon:<UtensilsCrossed size={20} />,  label:'Menu'  },
+          { id:'cart',       icon:<ShoppingBag size={20} />,      label:'Cart',  badge: cartItems.length },
+          { id:'tracking',   icon:<Navigation size={20} />,       label:'Track' },
+        ] as const).map(tab => (
+          <button key={tab.id} className={`bnav-item ${screen === tab.id ? 'active' : ''}`}
+            onClick={() => navTo(tab.id as typeof screen)}>
+            <div style={{ position:'relative' }}>
+              {tab.icon}
+              {('badge' in tab) && tab.badge > 0 && (
+                <span style={{ position:'absolute', top:'-0.4rem', right:'-0.5rem', background:'#ff3b3b', color:'#fff', fontSize:'0.6rem', fontWeight:800, width:'1rem', height:'1rem', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                  {tab.badge}
+                </span>
+              )}
+            </div>
+            <span>{tab.label}</span>
+          </button>
+        ))}
       </div>
+
     </div>
   )
 }
